@@ -1064,7 +1064,61 @@ app.get(
   })
 );
 
+app.get(
+  '/analytics/owner',
+  verifyToken,
+  verifyOwner,
+  asyncHandler(async (req, res) => {
+    const ownerId = req.user._id.toString();
 
+    const [totalEquipment, pendingEquipment, ownerRentals] = await Promise.all([
+      products.countDocuments({ ownerid: ownerId }),
+      products.countDocuments({
+        ownerid: ownerId,
+        status: { $regex: '^Pending$', $options: 'i' },
+      }),
+      rentals.find({ ownerid: ownerId }).toArray(),
+    ]);
+
+    const monthlyMap = new Map();
+    let totalEarnings = 0;
+
+    for (const rental of ownerRentals) {
+      if (String(rental.paymentStatus ?? '').toLowerCase() !== 'paid') {
+        continue;
+      }
+
+      const amount = readNumber(rental.total, 0);
+      totalEarnings += amount;
+
+      const key = toMonthKey(rental.createdAt);
+      if (!key) continue;
+
+      if (!monthlyMap.has(key)) {
+        monthlyMap.set(key, { month: key, label: toMonthLabel(key), bookings: 0, earnings: 0 });
+      }
+
+      const point = monthlyMap.get(key);
+      point.bookings += 1;
+      point.earnings += amount;
+    }
+
+    const monthlyEarnings = Array.from(monthlyMap.values()).sort((a, b) =>
+      a.month.localeCompare(b.month)
+    );
+
+    res.send({
+      totalEquipment,
+      pendingEquipment,
+      totalBookings: ownerRentals.length,
+      completedRentals: ownerRentals.filter(
+        (rental) => String(rental.status ?? '').toLowerCase() === 'completed'
+      ).length,
+      totalEarnings,
+      monthlyEarnings,
+    });
+  })
+);
 
 // ---------------------------------------------------------------------------
 // Payments (Stripe verification)
