@@ -1001,7 +1001,68 @@ function toMonthLabel(key) {
   return `${monthName} ${String(year).slice(-2)}`;
 }
 
+app.get(
+  '/analytics/admin',
+  verifyToken,
+  verifyAdmin,
+  asyncHandler(async (req, res) => {
+    const [
+      totalUsers,
+      totalEquipment,
+      totalBookings,
+      pendingApprovals,
+      completedRentals,
+      totalPayments,
+      rentalDocs,
+    ] = await Promise.all([
+      users.countDocuments(),
+      products.countDocuments(),
+      rentals.countDocuments(),
+      products.countDocuments({ status: { $regex: '^Pending$', $options: 'i' } }),
+      rentals.countDocuments({ status: { $regex: '^completed$', $options: 'i' } }),
+      payments.countDocuments(),
+      rentals
+        .find({}, { projection: { createdAt: 1, total: 1, paymentStatus: 1 } })
+        .toArray(),
+    ]);
 
+    const monthlyMap = new Map();
+    let totalRevenue = 0;
+
+    for (const rental of rentalDocs) {
+      const key = toMonthKey(rental.createdAt);
+      if (key) {
+        if (!monthlyMap.has(key)) {
+          monthlyMap.set(key, { month: key, label: toMonthLabel(key), bookings: 0, revenue: 0 });
+        }
+        monthlyMap.get(key).bookings += 1;
+      }
+
+      if (String(rental.paymentStatus ?? '').toLowerCase() === 'paid') {
+        const amount = readNumber(rental.total, 0);
+        totalRevenue += amount;
+        if (key) {
+          monthlyMap.get(key).revenue += amount;
+        }
+      }
+    }
+
+    const monthlyBookings = Array.from(monthlyMap.values()).sort((a, b) =>
+      a.month.localeCompare(b.month)
+    );
+
+    res.send({
+      totalUsers,
+      totalEquipment,
+      totalBookings,
+      pendingApprovals,
+      completedRentals,
+      totalRevenue,
+      totalPayments,
+      monthlyBookings,
+    });
+  })
+);
 
 app.get(
   '/analytics/owner',
