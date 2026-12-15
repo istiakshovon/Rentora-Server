@@ -968,7 +968,21 @@ app.post(
   })
 );
 
+app.delete(
+  '/favorites/:productId',
+  verifyToken,
+  verifyCustomer,
+  asyncHandler(async (req, res) => {
+    const productId = String(req.params.productId ?? '').trim();
+    if (!productId) {
+      return res.status(400).send({ success: false, message: 'Invalid product id' });
+    }
 
+    const userId = req.user._id.toString();
+    const result = await favorites.deleteOne({ userId, productId });
+    res.send({ success: true, deletedCount: result.deletedCount });
+  })
+);
 
 // ---------------------------------------------------------------------------
 // Analytics
