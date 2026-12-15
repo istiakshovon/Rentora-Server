@@ -1257,13 +1257,7 @@ app.post(
 );
 
 // Final error handler for async routes.
-app.use((error, req, res, next) => {
-  console.error('API error:', error);
-  if (res.headersSent) {
-    return next(error);
-  }
-  res.status(500).send({ message: 'Internal server error' });
-});
+
 
 app.listen(port, () => {
   console.log(`Example app listening on port ${port}`);
